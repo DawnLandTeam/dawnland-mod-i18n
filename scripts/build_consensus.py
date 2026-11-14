@@ -40,6 +40,7 @@ def main():
 
     # 1. Load Seed Consensus
     seed_map = {}
+    now_ts = int(time.time())
     if os.path.exists(SEED_FILE):
         with open(SEED_FILE, "r", encoding="utf-8") as f:
             seeds = json.load(f)
@@ -48,17 +49,21 @@ def main():
                 modids = [m.strip().lower() for m in raw_modids.split(";") if m.strip()]
                 for mid in modids:
                     seed_map[mid] = {
-                        "modid": mid,
-                        "raw_name": item.get("rawName") or item.get("raw_name") or mid,
-                        "zh_name": item.get("zhName") or item.get("zh_name") or "",
-                        "zh_short": item.get("zhShortName") or "",
-                        "aliases": [a.strip() for a in (item.get("zhAliases") or "").split(";") if a.strip()],
-                        "cf_slug": item.get("cfSlug"),
-                        "mr_slug": item.get("mrSlug"),
-                        "cf_id": item.get("cfId"),
-                        "wiki_id": item.get("wikiId"),
-                        "confidence": 1.0,
-                        "source": "seed"
+                        "category": item.get("category") or "mod",
+                        "modIds": mid,
+                        "rawName": item.get("rawName") or item.get("raw_name") or mid,
+                        "zhName": item.get("zhName") or item.get("zh_name") or "",
+                        "zhShortName": item.get("zhShortName") or item.get("zh_short") or "",
+                        "zhAliases": item.get("zhAliases") or "",
+                        "zhSummary": item.get("zhSummary") or "",
+                        "cfSlug": item.get("cfSlug"),
+                        "mrSlug": item.get("mrSlug"),
+                        "cfProjectId": str(item.get("cfId")) if item.get("cfId") else None,
+                        "mrProjectId": item.get("mrProjectId"),
+                        "wikiId": item.get("wikiId", 0),
+                        "trustLevel": 3,
+                        "sourceTag": "dawnland_i18n",
+                        "updatedAt": now_ts
                     }
         print(f"[1/4] Loaded {len(seed_map)} mod mappings from seed_consensus.json")
     else:
@@ -87,18 +92,18 @@ def main():
 
         target = consensus_map.get(modid_cand) or consensus_map.get(slug_clean)
         if target:
-            if not target.get("cf_id") and cf_id:
-                target["cf_id"] = cf_id
-            if not target.get("cf_slug"):
-                target["cf_slug"] = slug
-            if not target.get("raw_name"):
-                target["raw_name"] = raw_name
+            if not target.get("cfProjectId") and cf_id:
+                target["cfProjectId"] = str(cf_id)
+            if not target.get("cfSlug"):
+                target["cfSlug"] = slug
+            if not target.get("rawName"):
+                target["rawName"] = raw_name
             enriched_count += 1
 
     print(f"[3/4] Enriched {enriched_count} mods with official CurseForge metadata")
 
-    # Sort entries by modid
-    consensus_list = sorted(consensus_map.values(), key=lambda x: x["modid"])
+    # Sort entries by modIds
+    consensus_list = sorted(consensus_map.values(), key=lambda x: x["modIds"])
 
     # 4. Write Outputs
     print(f"[4/4] Writing output packages to {args.output_dir} ...")

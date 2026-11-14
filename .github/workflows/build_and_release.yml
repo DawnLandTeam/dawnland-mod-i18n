@@ -3,7 +3,7 @@ name: Build and Release Consensus Translations
 on:
   schedule:
     # Run every Monday at 03:00 UTC (11:00 AM Beijing Time)
-    - cron: '0 3 * * 1'
+    - cron: '0 3 * * *'
   workflow_dispatch:
   push:
     branches:
