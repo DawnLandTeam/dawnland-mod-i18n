@@ -1,0 +1,51 @@
+name: Build and Release Consensus Translations
+
+on:
+  schedule:
+    # Run every Monday at 03:00 UTC (11:00 AM Beijing Time)
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'data/**'
+      - 'scripts/**'
+      - '.github/workflows/**'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build Consensus Package
+        run: |
+          python scripts/build_consensus.py --output-dir dist
+
+      - name: Update Latest Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "Latest Translations Consensus"
+          body: |
+            Automated consensus translations package for Dawnland Launcher.
+            Built on: ${{ github.event.head_commit.timestamp || github.event.schedule }}
+          files: |
+            dist/consensus.json.gz
+            dist/consensus.json.gz.md5
+            dist/consensus.json
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
