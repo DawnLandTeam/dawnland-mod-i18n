@@ -99,8 +99,27 @@ def main():
             if not target.get("rawName"):
                 target["rawName"] = raw_name
             enriched_count += 1
+        else:
+            # Include official CurseForge mods from CFPA info.json
+            consensus_map[modid_cand] = {
+                "category": "mod",
+                "modIds": modid_cand,
+                "rawName": raw_name or slug,
+                "zhName": raw_name or slug,
+                "zhShortName": raw_name or slug,
+                "zhAliases": slug,
+                "zhSummary": "",
+                "cfSlug": slug,
+                "mrSlug": None,
+                "cfProjectId": str(cf_id) if cf_id else None,
+                "mrProjectId": None,
+                "wikiId": 0,
+                "trustLevel": 2,
+                "sourceTag": "cfpa_info",
+                "updatedAt": now_ts
+            }
 
-    print(f"[3/4] Enriched {enriched_count} mods with official CurseForge metadata")
+    print(f"[3/4] Enriched {enriched_count} seed mods and added {len(consensus_map) - len(seed_map)} CFPA mods (Total: {len(consensus_map)})")
 
     # Sort entries by modIds
     consensus_list = sorted(consensus_map.values(), key=lambda x: x["modIds"])
@@ -110,6 +129,7 @@ def main():
     out_json = os.path.join(args.output_dir, "consensus.json")
     out_gz = os.path.join(args.output_dir, "consensus.json.gz")
     out_md5 = os.path.join(args.output_dir, "consensus.json.gz.md5")
+    out_version = os.path.join(args.output_dir, "version.json")
 
     json_str = json.dumps(consensus_list, ensure_ascii=False, indent=2)
     with open(out_json, "w", encoding="utf-8") as f:
@@ -121,6 +141,17 @@ def main():
     gz_md5 = calculate_md5(out_gz)
     with open(out_md5, "w", encoding="utf-8") as f:
         f.write(f"{gz_md5}\n")
+
+    version_tag = f"v{time.strftime('%Y.%m.%d')}"
+    version_meta = {
+        "version": version_tag,
+        "entryCount": len(consensus_list),
+        "updatedAt": now_ts,
+        "md5": gz_md5,
+        "downloadUrl": "consensus.json.gz"
+    }
+    with open(out_version, "w", encoding="utf-8") as f:
+        json.dump(version_meta, f, ensure_ascii=False, indent=2)
 
     elapsed = time.time() - start_time
     raw_size_kb = os.path.getsize(out_json) / 1024

@@ -45,6 +45,7 @@ jobs:
             dist/consensus.json.gz
             dist/consensus.json.gz.md5
             dist/consensus.json
+            dist/version.json
           draft: false
           prerelease: false
         env:
