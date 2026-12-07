@@ -1,17 +1,23 @@
 # Dawnland Mod i18n (模组译名共识数据库)
 
-Minecraft 模组中文译名共识自动化构建仓库。本项目通过 GitHub Actions 定期聚合上游权威数据（CFPA、Modrinth 及社区黄金种子库），每周全自动生成并发布轻量级、高置信度的 `consensus.json.gz` 模组中英对照字典，为 Dawnland Launcher（及第三方启动器）提供秒级、离线高可用的模组识别服务。
+Minecraft 模组、光影、材质包与数据包中文译名共识自动化构建仓库。通过 GitHub Actions 定期聚合多方权威开源数据，生成轻量级、高置信度的 `consensus.json.gz` 字典，为 Dawnland Launcher 提供离线高可用、分层信任保护的译名识别与中文检索能力。
 
 ---
 
-## 🌟 架构理念：本地优先 (Local-First) 与静态分发
+## 🌟 多源聚合与信任分层架构
 
-1. **零后端负担**：启动器无需通过动态 Web API 集中查询与投票，直接通过 CDN / GitHub Release 获取静态字典。
-2. **极速体验**：字典仅约 **5 KB ~ 50 KB**（Gzip 压缩），启动器解压后直接在内存中进行纳秒级哈希查找。
-3. **分层优先级（严格自顶向下）**：
-   - 🥇 **用户本地自定义译名（最高优先级）**：启动器本地私有保存，绝不上传、绝不被覆盖。
-   - 🥈 **本仓库共识字典（第二优先级）**：包含社区公认、高置信度的权威中文译名。
-   - 🥉 **模组原生英文名 / 文件名（回退兜底）**。
+1. **L1 · Dawnland 分类种子库 (`data/seeds/*.json`) — `trustLevel: 3`**
+   - 覆盖核心高频 Mod、Top 光影 (`shaderpack`)、材质包 (`resourcepack`)、数据包 (`datapack`) 及其别名与简称。
+2. **L2 · HMCL `addon/mod.csv` (`HMCL-dev/HMCL`) — `trustLevel: 3`**
+   - 从 31,600+ 条原始映射中过滤纯英文占位项后，提取 **13,700+** 条社区公认模组中文译名、`wikiId`、双平台 Slug、缩写别名与 `modIds`。
+3. **L3 · PCL-CE `mcmod.buf` (`PCL-Community/PCL-CE`) — `trustLevel: 3`**
+   - 纯 Python 标准库解码 Gzip+Protobuf，交叉补全缺失的跨平台 `cfSlug` / `mrSlug` 与独有条目。
+4. **L4 · CFPA 元数据富化 (`CFPAOrg/Minecraft-Mod-Language-Package`)**
+   - 仅利用 `config/info.json` 回填 `cfProjectId` 与规范 `rawName`（**严格禁止将英文名写入 `zhName`**）。
+5. **L5 · Modrinth API v2 & MCIM (`mod.mcimirror.top`) 增量缓存 (`data/enrichment_cache.json`)**
+   - 批量回填 `mrProjectId` 并拉取中文简介 `zhSummary`。
+6. **L6 · 离线 AI 译名草案 (`data/ai_drafts.json`) — `trustLevel: 1`**
+   - 针对尚未被 L1–L5 覆盖的热门资源生成低优先级中文草案，客户端内置单调信任保护，可随时被社区/用户译名自动升级。
 
 ---
 
@@ -19,45 +25,60 @@ Minecraft 模组中文译名共识自动化构建仓库。本项目通过 GitHub
 
 ```text
 dawnland-mod-i18n/
-├── .github/
-│   └── workflows/
-│       └── build_and_release.yml   # 每周定时自动构建并发布 Release 的工作流
+├── .github/workflows/build_and_release.yml  # 测试、构建与 Release 发布工作流
 ├── data/
-│   └── seed_consensus.json         # 核心模组（Create、JEI、AE2 等）基石种子库
+│   ├── seeds/                               # 分类黄金种子库 (mods/shaderpacks/resourcepacks/datapacks)
+│   ├── ai_drafts.json                       # 离线 AI 译名草案 (trustLevel=1)
+│   └── enrichment_cache.json                # Modrinth ID & MCIM 中文简介增量缓存
 ├── scripts/
-│   └── build_consensus.py          # 纯标准库构建脚本，执行数据清洗、富化、Gzip 与 MD5 生成
-├── .gitignore
+│   ├── sources/                             # 各数据源独立适配器
+│   ├── build_consensus.py                   # 多源归并、质量门禁与紧凑打包主脚本
+│   └── generate_ai_drafts.py                # 离线 AI 草案增量生成脚本
+├── tests/
+│   └── test_build_consensus.py              # 离线单元测试
+├── DATA_ATTRIBUTION.md                      # 数据来源与版权声明
 └── README.md
 ```
 
 ---
 
-## 🚀 本地开发与构建
+## 🚀 本地开发、测试与构建
 
-项目采用纯 Python 3 标准库编写，**无需安装任何额外 pip 依赖**。
+全部脚本采用 **Python 3 标准库** 编写，**无需安装额外 pip 依赖**。
 
-### 执行构建
+### 1. 运行单元测试
 ```bash
-python scripts/build_consensus.py
+python -m unittest discover -s tests -v
 ```
 
-构建产物将输出在 `dist/` 目录下：
-- `dist/consensus.json`：未经压缩的完整 JSON 字典。
-- `dist/consensus.json.gz`：Gzip 高压缩格式（仅约 5 KB，启动器下载使用）。
-- `dist/consensus.json.gz.md5`：用于启动器轻量检测是否有更新的校验哈希。
+### 2. 构建共识字典
+```bash
+# 使用本地缓存 + 上游静态数据源构建
+python scripts/build_consensus.py --output-dir dist
+
+# 同时在线增量刷新 Modrinth ID 与 MCIM 中文简介缓存
+python scripts/build_consensus.py --output-dir dist --enrich-online --enrich-limit 1500
+```
+
+构建产物输出在 `dist/` 目录：
+- `dist/consensus.json`：紧凑格式 JSON 字典（省略空字段以减小体积，与客户端 `#[serde(default)]` 完全兼容）。
+- `dist/consensus.json.gz`：Gzip 高压缩字典。
+- `dist/consensus.json.gz.md5`：校验哈希。
+- `dist/version.json`：包含 `version`、`entryCount`、`md5`、`byCategory`、`bySource`、`summaryCount` 的发布元数据。
+
+### 3. 发现并生成 AI 译名草案（可选）
+```bash
+# 仅统计当前未覆盖的热门 Modrinth 项目（不调用 LLM）
+python scripts/generate_ai_drafts.py --dry-run --per-category-limit 100
+
+# 使用 OpenAI 兼容接口增量补全
+export OPENAI_API_KEY="sk-..."
+python scripts/generate_ai_drafts.py --per-category-limit 100 --max-translate 60
+```
 
 ---
 
-## 🔄 GitHub Actions 自动发布规范
+## 📄 开源与数据声明
 
-每周一 UTC 03:00（北京时间 11:00），GitHub Actions 会自动运行构建脚本，并向 `latest` Tag 覆盖发布以下资源：
-- `https://github.com/<owner>/dawnland-mod-i18n/releases/download/latest/consensus.json.gz`
-- `https://github.com/<owner>/dawnland-mod-i18n/releases/download/latest/consensus.json.gz.md5`
-
-启动器端仅需在启动时或定期比对 `consensus.json.gz.md5`，一致时跳过下载，不一致时一次性静默拉取并更新本地缓存。
-
----
-
-## 📄 开源许可证
-
-MIT License
+- **脚本与工具代码**：基于 MIT License 开源。
+- **聚合字典数据**：原始数据版权归 MC百科 (`mcmod.cn`)、HMCL、PCL-CE、CFPA、Modrinth 及 MCIM 等上游社区与平台所有，详见 [DATA_ATTRIBUTION.md](./DATA_ATTRIBUTION.md)。

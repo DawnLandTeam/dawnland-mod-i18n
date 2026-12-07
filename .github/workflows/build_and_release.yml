@@ -3,7 +3,7 @@ name: Build and Release Consensus Translations
 on:
   schedule:
     # Run every Monday at 03:00 UTC (11:00 AM Beijing Time)
-    - cron: '0 3 * * *'
+    - cron: '0 3 * * 1'
   workflow_dispatch:
   push:
     branches:
@@ -11,6 +11,7 @@ on:
     paths:
       - 'data/**'
       - 'scripts/**'
+      - 'tests/**'
       - '.github/workflows/**'
 
 permissions:
@@ -29,9 +30,13 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Run Unit Tests
+        run: |
+          python -m unittest discover -s tests -v
+
       - name: Build Consensus Package
         run: |
-          python scripts/build_consensus.py --output-dir dist
+          python scripts/build_consensus.py --output-dir dist --enrich-online --enrich-limit 500
 
       - name: Update Latest Release
         uses: softprops/action-gh-release@v2
@@ -39,7 +44,7 @@ jobs:
           tag_name: latest
           name: "Latest Translations Consensus"
           body: |
-            Automated consensus translations package for Dawnland Launcher.
+            Automated multi-source consensus translations package for Dawnland Launcher.
             Built on: ${{ github.event.head_commit.timestamp || github.event.schedule }}
           files: |
             dist/consensus.json.gz
